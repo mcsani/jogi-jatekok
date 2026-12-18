@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Jogi fogalomjátékok – admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ee,#140a0c);--card:light-dark(#fff,#22151a);--ink:light-dark(#1b1214,#f3ecee);--mute:light-dark(#6d5f63,#b9a9ae);--wine:#6b1420;--wine2:light-dark(#8c1d2c,#a8303f);--acc:#0f8b8d;--line:light-dark(#e4dcdf,#3a2830);--ok:light-dark(#0d7a4f,#3fcf8e);--bad:light-dark(#b3261e,#ff7a70)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--wine);color:#fff;padding:20px max(5vw,16px) 60px}
+header .in,main{max-width:760px;margin:0 auto}
+h1{font:700 clamp(28px,6vw,40px)/1.1 "Playfair Display",Georgia,serif;margin:0}
+header p{margin:4px 0 0;opacity:.85}
+header a{color:#fff}
+main{padding:0 max(5vw,16px) 48px;margin-top:-40px}
+.panel{background:var(--card);border-radius:18px;padding:clamp(16px,4vw,28px);border:1px solid var(--line);box-shadow:0 10px 30px rgba(60,10,20,.15)}
+h2{font:700 22px/1.2 "Playfair Display",Georgia,serif;margin:0 0 12px}
+input,textarea{width:100%;min-height:48px;padding:10px 14px;font:16px Inter,sans-serif;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);margin-top:8px}
+textarea{min-height:90px}
+button{font:600 15px Inter,sans-serif;cursor:pointer;min-height:44px;border-radius:12px;padding:8px 14px}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.go{border:0;background:var(--wine2);color:#fff}
+.sec{border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.go:disabled,.sec:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row>*{flex:1 1 120px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button[aria-pressed=true]{background:var(--wine2);color:#fff;border-color:var(--wine2)}
+.small{font-size:14px;color:var(--mute)}
+.rep{border:2px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;display:grid;gap:6px}
+.rep.open{border-color:var(--wine2)}
+.rep .meta{font-size:13px;color:var(--mute);display:flex;gap:8px;flex-wrap:wrap}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--wine2);color:#fff}
+.tag.fixed{background:var(--ok)}.tag.rejected{background:var(--mute)}
+.rep b{font-size:17px}
+.rep .msg{background:light-dark(#faf6f7,#2a1a20);border-radius:10px;padding:8px 10px;font-size:15px}
+.lbl{font-weight:600;font-size:13px;color:var(--mute);margin-top:6px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="in"><h1>Admin: hibabejelentések</h1><p>Jogi fogalomjátékok · <a href="./">vissza a játékhoz</a></p></div></header>
+<main><section class="panel">
+<div id="login">
+<h2>Belépés</h2>
+<p class="small" style="margin:0">Ugyanazzal a névvel és jelszóval, mint a játékban.</p>
+<form id="lf"><input id="ln" autocomplete="username" placeholder="Felhasználónév"><input id="lp" type="password" autocomplete="current-password" placeholder="Jelszó"><button class="go" style="width:100%;margin-top:12px">Belépés</button></form>
+<p class="small" id="lerr" role="alert"></p>
+</div>
+<div id="app" hidden>
+<div class="tabs" id="tabs"><button class="sec" data-v="open" aria-pressed="true">Nyitott</button><button class="sec" data-v="done" aria-pressed="false">Lezárt</button><button class="sec" data-v="ovr" aria-pressed="false">Javított kérdések</button><button class="sec" id="out" style="flex:0 0 auto">Kilépés</button></div>
+<p class="small" id="info"></p>
+<div id="list"></div>
+</div>
+</section></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script>
+{
+const SB=window.supabase.createClient("https://rnyixvtavklxodjyytft.supabase.co","sb_publishable_B2VD2oaELProZ3JpdW5oOQ_xAMCN-JE");
+const $=i=>document.getElementById(i);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KIND={kerdes:"A kérdés / fogalom rossz",valasz:"A helyes válasz rossz",tobbjo:"Más válasz is jó lenne",egyeb:"Egyéb"};
+const ST={open:"Nyitott",fixed:"Javítva",rejected:"Elutasítva"};
+const GAME={raid:"Közös csata",ult:"Ultimate",en:"Jogi angol"};
+const gname=g=>GAME[g]||(g+". fejezet");
+async function mailOf(n){const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(n.toLowerCase()));return "j"+[...new Uint8Array(h)].slice(0,16).map(b=>b.toString(16).padStart(2,"0")).join("")+"@jatekos.jogijatekok.hu"}
+let VIEW="open",REPS=[],OVR=[];
+$("lf").onsubmit=async e=>{e.preventDefault();$("lerr").textContent="Belépés…";
+ const {error}=await SB.auth.signInWithPassword({email:await mailOf($("ln").value.replace(/\s+/g," ").trim()),password:$("lp").value});
+ if(error){$("lerr").textContent="Hibás név vagy jelszó.";return}boot()};
+$("out").onclick=async()=>{await SB.auth.signOut();location.reload()};
+$("tabs").onclick=e=>{const b=e.target.closest("[data-v]");if(!b)return;VIEW=b.dataset.v;[...$("tabs").querySelectorAll("[data-v]")].forEach(x=>x.setAttribute("aria-pressed",x===b));render()};
+async function boot(){
+ const {data:{session}}=await SB.auth.getSession();if(!session)return;
+ const {data:adm}=await SB.from("admins").select("user_id").eq("user_id",session.user.id).maybeSingle();
+ if(!adm){$("lerr").textContent="Ez a fiók nem admin.";await SB.auth.signOut();return}
+ $("login").hidden=true;$("app").hidden=false;await reload();
+ SB.channel("rep-live").on("postgres_changes",{event:"*",schema:"public",table:"reports"},()=>reload()).subscribe();
+}
+async function reload(){
+ const [r,o]=await Promise.all([SB.from("reports").select("*").order("created_at",{ascending:false}).limit(500),SB.from("overrides").select("*").order("updated_at",{ascending:false})]);
+ REPS=r.data||[];OVR=o.data||[];render();
+}
+const ovFor=(t,d)=>OVR.find(o=>o.orig_t===t&&o.orig_d===d);
+function render(){
+ const L=$("list");
+ if(VIEW==="ovr"){
+  $("info").textContent=OVR.length?`${OVR.length} javított vagy törölt kérdés. A javítások azonnal élnek a játékban.`:"Még nincs javított kérdés.";
+  L.innerHTML=OVR.map(o=>`<div class="rep"><div class="meta"><span class="tag ${o.hidden?"rejected":"fixed"}">${o.hidden?"Törölve":"Javítva"}</span><span>${esc(new Date(o.updated_at).toLocaleString("hu-HU"))}</span></div>
+   <div class="lbl">Eredeti</div><div><b>${esc(o.orig_t)}</b> – ${esc(o.orig_d)}</div>
+   ${o.hidden?"":`<div class="lbl">Javított</div><div><b>${esc(o.new_t)}</b> – ${esc(o.new_d)}</div>`}
+   <div class="row"><button class="sec" data-undo="${o.id}">Visszaállítás az eredetire</button></div></div>`).join("");
+  return;
+ }
+ const rs=REPS.filter(r=>VIEW==="open"?r.status==="open":r.status!=="open");
+ $("info").textContent=VIEW==="open"?(rs.length?`${rs.length} nyitott bejelentés.`:"Nincs nyitott bejelentés. 🎉"):`${rs.length} lezárt bejelentés.`;
+ L.innerHTML=rs.map(r=>{const ov=ovFor(r.term,r.definition);return `<div class="rep ${r.status==="open"?"open":""}" data-id="${r.id}">
+  <div class="meta"><span class="tag ${r.status}">${ST[r.status]}</span><span>${esc(gname(r.game))}</span><span>${esc(r.reporter||"?")}</span><span>${esc(new Date(r.created_at).toLocaleString("hu-HU"))}</span></div>
+  <div><strong>${esc(KIND[r.kind]||r.kind)}</strong></div>
+  ${r.message?`<div class="msg">${esc(r.message)}</div>`:""}
+  <div class="lbl">Fogalom</div><input class="ft" value="${esc(ov&&!ov.hidden?ov.new_t:r.term)}">
+  <div class="lbl">Jelentés</div><textarea class="fd">${esc(ov&&!ov.hidden?ov.new_d:r.definition)}</textarea>
+  ${ov?`<p class="small" style="margin:0">Erre a kérdésre már van javításod${ov.hidden?" (törölve)":""}.</p>`:""}
+  <div class="row"><button class="go" data-a="fix">Javítás mentése</button><button class="sec" data-a="ok">Nincs teendő, lezárom</button></div>
+  <div class="row"><button class="sec" data-a="rej">Elutasítás</button><button class="sec" data-a="hide">Kérdés törlése a játékból</button></div>
+ </div>`}).join("");
+}
+$("list").onclick=async e=>{
+ const u=e.target.closest("[data-undo]");
+ if(u){if(!confirmTwice(u))return;u.disabled=true;await SB.from("overrides").delete().eq("id",+u.dataset.undo);return reload()}
+ const b=e.target.closest("[data-a]");if(!b)return;const box=b.closest(".rep"),r=REPS.find(x=>x.id===+box.dataset.id);if(!r)return;
+ const a=b.dataset.a;box.querySelectorAll("button").forEach(x=>x.disabled=true);
+ let err=null;
+ if(a==="fix"||a==="hide"){
+  const nt=box.querySelector(".ft").value.trim(),nd=box.querySelector(".fd").value.trim();
+  if(a==="fix"&&(!nt||!nd)){alertBox(box,"A fogalom és a jelentés nem lehet üres.");return}
+  ({error:err}=await SB.from("overrides").upsert({orig_t:r.term,orig_d:r.definition,new_t:a==="hide"?r.term:nt,new_d:a==="hide"?r.definition:nd,hidden:a==="hide",updated_at:new Date().toISOString()},{onConflict:"orig_t,orig_d"}));
+ }
+ if(!err)({error:err}=await SB.from("reports").update({status:a==="rej"?"rejected":"fixed"}).eq("id",r.id));
+ if(err){alertBox(box,"Nem sikerült menteni: "+err.message);return}
+ reload();
+};
+function alertBox(box,m){let p=box.querySelector(".err");if(!p){p=document.createElement("p");p.className="small err";box.append(p)}p.textContent=m;box.querySelectorAll("button").forEach(x=>x.disabled=false)}
+function confirmTwice(b){if(b.dataset.c)return true;b.dataset.c=1;b.textContent="Biztosan? Koppints újra";return false}
+boot();
+}
+</script>
+</body>
+</html>

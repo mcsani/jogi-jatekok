@@ -125,6 +125,12 @@ body.playing .bar{margin-bottom:10px}body.playing .top{margin-bottom:8px}
 .modal{position:fixed;inset:0;background:rgba(20,5,10,.6);display:grid;place-items:center;padding:16px;z-index:60}
 .mbox{background:var(--card);color:var(--ink);border-radius:18px;padding:24px;max-width:420px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.4)}
 .mbox .bi{font-size:44px}
+.repl{display:block;margin:12px auto 0;background:none;border:0;color:var(--mute);font:500 14px Inter,sans-serif;text-decoration:underline;cursor:pointer;min-height:36px}
+.mbox textarea{width:100%;min-height:90px;margin-top:10px;padding:10px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:16px Inter,sans-serif}
+.mbox .rk2{display:grid;gap:8px;text-align:left;margin-top:12px}
+.mbox .rk2 label{display:flex;gap:10px;align-items:center;padding:10px 12px;border:2px solid var(--line);border-radius:12px;cursor:pointer;font-size:15px}
+.mbox .rk2 label:has(input:checked){border-color:var(--wine2)}
+.mbox .qprev{text-align:left;font-size:14px;color:var(--mute);background:light-dark(#faf6f7,#2a1a20);border-radius:10px;padding:10px;margin-top:8px;max-height:120px;overflow:auto}
 .rk{font:700 clamp(28px,7vw,40px)/1.1 "Playfair Display",Georgia,serif;color:var(--wine2);margin:4px 0}
 .lb{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px;counter-reset:r}
 .lb li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--line);counter-increment:r}
@@ -220,6 +226,16 @@ body.playing .bar{margin-bottom:10px}body.playing .top{margin-bottom:8px}
 </section>
 </main>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mT"><div class="mbox"><div class="bi">🔒</div><h2 id="mT">Csak regisztrált játékosoknak</h2><p id="mTxt"></p><button class="go" id="mReg">Regisztrálok</button><button class="sec" id="mOk" style="margin-top:10px;width:100%">Most nem</button></div></div>
+<div class="modal" id="repModal" hidden role="dialog" aria-modal="true" aria-labelledby="repT"><div class="mbox"><h2 id="repT" style="margin-bottom:4px">⚠️ Hibás kérdés bejelentése</h2>
+<div class="qprev" id="repQ"></div>
+<div class="rk2" id="repK">
+<label><input type="radio" name="rk" value="kerdes" checked> A kérdés / fogalom rossz</label>
+<label><input type="radio" name="rk" value="valasz"> A helyes válasz (jelentés) rossz</label>
+<label><input type="radio" name="rk" value="tobbjo"> Más válasz is jó lenne</label>
+<label><input type="radio" name="rk" value="egyeb"> Egyéb</label></div>
+<textarea id="repMsg" maxlength="1000" placeholder="Mi a hiba? Ha tudod, írd meg a helyeset is."></textarea>
+<p class="small" id="repErr" role="alert"></p>
+<button class="go" id="repSend" style="margin-top:6px">Bejelentés küldése</button><button class="sec" id="repCancel" style="margin-top:10px;width:100%">Mégse</button></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
@@ -373,6 +389,39 @@ async function doAuth(reg){
 function openRank(){["nameBox","setup","game","end","list","ach"].forEach(x=>gid(x).hidden=true);gid("rank").hidden=false;document.body.classList.remove("playing");window.scrollTo(0,0);renderLB()}
 ["rankBtn","rankBtn2","rankBtn3"].forEach(i=>gid(i).onclick=openRank);
 gid("rankBack").onclick=()=>{gid("rank").hidden=true;gid("setup").hidden=false;window.scrollTo(0,0)};
+// --- hibabejelentés és javítások ---
+let REPW=null;
+function openReport(w,qt,game){
+ if(!SB||!UID){gid("mTxt").textContent="Hibát bejelenteni regisztrált játékosként tudsz. A regisztráció fél perc: elég egy név és egy jelszó.";gid("modal").hidden=false;return}
+ REPW={w,qt,game};gid("repQ").textContent=`${w.t} – ${w.d}`;gid("repMsg").value="";gid("repErr").textContent="";gid("repModal").hidden=false;gid("repMsg").focus({preventScroll:true});
+}
+gid("repCancel").onclick=()=>{gid("repModal").hidden=true};
+gid("repModal").onclick=e=>{if(e.target.id==="repModal")gid("repModal").hidden=true};
+gid("repSend").onclick=async()=>{
+ const b=gid("repSend");if(!REPW)return;b.disabled=true;gid("repErr").textContent="Küldés…";
+ const kind=(document.querySelector('input[name=rk]:checked')||{}).value||"egyeb";
+ const {error}=await SB.from("reports").insert({reporter:NAME,game:REPW.game,qtype:REPW.qt,term:REPW.w.t.slice(0,500),definition:REPW.w.d.slice(0,2000),kind,message:gid("repMsg").value.trim().slice(0,1000)||null});
+ b.disabled=false;
+ if(error){gid("repErr").textContent="Nem sikerült elküldeni, próbáld újra.";return}
+ gid("repModal").hidden=true;toast("✅ Köszi, a bejelentést megkapta Csanád!");
+};
+// az admin által javított kérdések: mindenkinél azonnal érvényesek
+let OVR=[];
+function applyOverrides(rows){
+ OVR=rows||[];
+ const map=new Map(OVR.map(o=>[o.orig_t+"\u0000"+o.orig_d,o]));
+ Object.values(ALL).forEach(D=>{
+  if(!D._orig)D._orig=D.items.map(x=>x.slice());
+  D.items=D._orig.map(([t,d,g])=>{const o=map.get(t+"\u0000"+d);return o?(o.hidden?null:[o.new_t,o.new_d,g,t,d]):[t,d,g,t,d]}).filter(Boolean);
+ });
+}
+async function loadOverrides(){
+ if(!SB)return;
+ const {data,error}=await SB.from("overrides").select("orig_t,orig_d,new_t,new_d,hidden");
+ if(error||!data||!data.length)return;
+ applyOverrides(data);
+ if(gid("game").hidden&&CURCH)load(CURCH);
+}
 function askName(){gid("rank").hidden=true;gid("ach").hidden=true;gid("modal").hidden=true;document.body.classList.remove("playing");["setup","game","end","list"].forEach(x=>gid(x).hidden=true);gid("nameBox").hidden=false;gid("nameErr").textContent="";gid("nameIn").focus({preventScroll:true})}
 gid("nf").onsubmit=e=>{e.preventDefault();doAuth(false)};
 gid("regBtn").onclick=()=>doAuth(true);
@@ -422,7 +471,7 @@ sel.onchange=()=>{try{localStorage.setItem("romaijog_ch",sel.value)}catch(e){}lo
 function load(CH){
 const D=ALL[CH],SUB=D.title;
 const GN=D.groups; // témakörök nevei
-const W=D.items.map(([t,d,g],i)=>({id:i,t,d,g}));
+const W=D.items.map(([t,d,g,ot,od],i)=>({id:i,t,d,g,ot:ot||t,od:od||d}));
 const MD=D.modes||{};const M=[["td","Fogalom → jelentés","4 meghatározásból választasz"],["dt","Jelentés → fogalom","4 fogalomból választasz"],["type","Gépelés","Beírod a fogalmat"],["card","Kártyák","Fordítsd meg, tudtad-e?"],["mix","Vegyes","Minden fajta kérdés"]].map(([k,t,d])=>MD[k]?[k,...MD[k]]:[k,t,d]).concat([["blitz","⚡ Villámkör","60 mp alatt minél több jó válasz"],["surv","🛡️ Gladiátor-túlélés","5 szív, minden hiba fél szívet visz"]]).filter(([k])=>!D.onlyMix||["mix","blitz","surv"].includes(k));
 const EN=CH==="en";const FAM={};(D.fam||[]).forEach(f=>f.forEach(e=>{FAM[e]=FAM[e]||new Set();f.forEach(x=>FAM[e].add(x))}));
 const L=[[10,"10"],[20,"20"],[40,"40"],[0,"Mind"]];
@@ -553,10 +602,11 @@ function mc(it){
 }
 function feedback(ok,extra){
  const msgs=ok?["Szép!","Pontos!","Így van!","Ügyes!"]:["Nem talált","Majdnem, de nem"];
- $("fb").innerHTML=`<div class="fb ${ok?"ok":"bad"}">${msgs[Math.random()*msgs.length|0]}${extra?`<span class="x">${extra}</span>`:""}</div><button class="go" id="nx">Tovább</button>`;
+ $("fb").innerHTML=`<div class="fb ${ok?"ok":"bad"}">${msgs[Math.random()*msgs.length|0]}${extra?`<span class="x">${extra}</span>`:""}</div><button class="go" id="nx">Tovább</button><button class="repl" id="repBtn" type="button">⚠️ Hibát találtam ebben a kérdésben</button>`;
+ {const it=R.queue[R.i];$("repBtn").onclick=()=>openReport({t:it.w.ot,d:it.w.od},it.t,CH);}
  $("nx").onclick=adv;$("nx").focus({preventScroll:true});
  if(R.over&&R.mode==="surv")$("nx").textContent="Elfogytak a szíveid – eredmény";
- if(R.mode==="blitz"){const i=R.i;setTimeout(()=>{if(R.i===i&&!R.fin&&!$("game").hidden)adv()},ok?450:1400)}$("fb").scrollIntoView({block:"nearest",behavior:"smooth"});
+ if(R.mode==="blitz"){const i=R.i;setTimeout(()=>{if(R.i===i&&!R.fin&&!$("game").hidden&&gid("repModal").hidden)adv()},ok?450:1400)}$("fb").scrollIntoView({block:"nearest",behavior:"smooth"});
 }
 function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]}
 function typ(it){
@@ -583,7 +633,8 @@ function card(it){
  $("stage").innerHTML=`${tag(it)}<div class="flip" id="fl" tabindex="0" role="button" aria-label="Kártya megfordítása">
  <div class="fc"><div class="face f"><div class="q">${esc(w.t)}</div><small>${EN?"Koppints a fordításért":"Koppints a jelentésért"}</small></div>
  <div class="face b"><div class="def">${esc(w.d)}</div><small style="color:var(--mute)">${esc(w.t)}</small></div></div></div>
- <div class="row" id="cb" style="visibility:hidden"><button class="sec" id="no">Még nem tudom</button><button class="go" style="margin:0" id="yes">Tudtam</button></div>`;
+ <div class="row" id="cb" style="visibility:hidden"><button class="sec" id="no">Még nem tudom</button><button class="go" style="margin:0" id="yes">Tudtam</button></div><button class="repl" id="repBtn" type="button">⚠️ Hibát találtam ebben a kártyában</button>`;
+ $("repBtn").onclick=()=>openReport({t:w.ot,d:w.od},"card",CH);
  const fl=$("fl");
  const flip=()=>{fl.classList.toggle("on");$("cb").style.visibility="visible"};
  fl.onclick=flip;
@@ -645,7 +696,7 @@ $("q").oninput=renderList;
 CURCH=CH;show(NAME||GUEST||!SB?"setup":"nameBox");$("q").value="";renderSetup();renderLB();
 }
 load(cur);
-if(SB){initAuth().then(()=>{loadAll();liveSub()})}else{renderLB()}
+if(SB){loadOverrides();initAuth().then(()=>{loadAll();liveSub()})}else{renderLB()}
 }
 </script>
 </body>
