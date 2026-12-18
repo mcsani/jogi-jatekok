@@ -136,6 +136,11 @@ body.playing .bar{margin-bottom:10px}body.playing .top{margin-bottom:8px}
 .lb li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--line);counter-increment:r}
 .lb li::before{content:counter(r)".";font-weight:700;color:var(--mute)}
 .lb li:nth-child(1)::before{content:"🥇"}.lb li:nth-child(2)::before{content:"🥈"}.lb li:nth-child(3)::before{content:"🥉"}
+.lb li{cursor:pointer}.lb li:hover{border-color:var(--wine2)}
+.mbox.pl{max-height:88vh;overflow:auto;text-align:left}.mbox.pl h2{text-align:center;margin-bottom:2px}.plr{text-align:center;color:var(--mute);margin:0 0 10px}
+.pls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.pls div{border:1px solid var(--line);border-radius:12px;padding:8px 4px}.pls b{display:block;font-size:18px}.pls span{font-size:12px;color:var(--mute)}
+.plh{font-size:15px;margin:14px 0 6px}.plg{list-style:none;padding:0;margin:0;display:grid;gap:6px}.plg li{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px}.plg li small{display:block;color:var(--mute)}
+.mbox.pl .achg{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
 .lb li.me{border-color:var(--wine2);background:light-dark(#faf0f2,#2e1a20)}
 .lb b{overflow-wrap:anywhere}.lb span{font-weight:700;color:var(--wine2);white-space:nowrap}
 .lb small{display:block;color:var(--mute);font-size:13px;font-weight:400}
@@ -226,6 +231,7 @@ body.playing .bar{margin-bottom:10px}body.playing .top{margin-bottom:8px}
 </section>
 </main>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mT"><div class="mbox"><div class="bi">🔒</div><h2 id="mT">Csak regisztrált játékosoknak</h2><p id="mTxt"></p><button class="go" id="mReg">Regisztrálok</button><button class="sec" id="mOk" style="margin-top:10px;width:100%">Most nem</button></div></div>
+<div class="modal" id="plModal" hidden role="dialog" aria-modal="true" aria-labelledby="plT"><div class="mbox pl"><h2 id="plT"></h2><p id="plR" class="plr"></p><div id="plS" class="pls"></div><h3 class="plh">Játékonként</h3><ul id="plG" class="plg"></ul><h3 class="plh" id="plAC"></h3><div id="plA" class="achg"></div><button class="sec" id="plOk" style="margin-top:14px;width:100%">Bezárás</button></div></div>
 <div class="modal" id="repModal" hidden role="dialog" aria-modal="true" aria-labelledby="repT"><div class="mbox"><h2 id="repT" style="margin-bottom:4px">⚠️ Hibás kérdés bejelentése</h2>
 <div class="qprev" id="repQ"></div>
 <div class="rk2" id="repK">
@@ -308,8 +314,8 @@ function renderLB(){
  [...gid("lbTabs").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===LBV));
  gid("lbG").textContent=LBV==="all"?"Minden játék pontjai együtt":ALL[CURCH].title+" (a fenti menüben válthatsz játékot)";
  const rows=[...PL.entries()].map(([id,d])=>({id,name:String(d.name||"Névtelen").slice(0,20),g:(d.g&&d.g[CURCH])||null,tot:Object.values(d.g||{}).reduce((a,x)=>a+((x&&x.pts)|0),0),na:Array.isArray(d.a)?d.a.filter(id=>ACH.some(a=>a[0]===id)).length:0})).map(r=>LBV==="all"?{...r,g:{pts:r.tot,rounds:Object.values(PL.get(r.id).g||{}).reduce((a,x)=>a+((x&&x.rounds)|0),0),blitz:Math.max(0,...Object.values(PL.get(r.id).g||{}).map(x=>(x&&x.blitz)|0)),surv:Math.max(0,...Object.values(PL.get(r.id).g||{}).map(x=>(x&&x.surv)|0))}}:r).filter(r=>r.g&&r.g.pts>0).sort((a,b)=>b.g.pts-a.g.pts).slice(0,20);
- gid("lb").innerHTML=rows.map(r=>`<li class="${r.id===UID?"me":""}"><b>${lbEsc(r.name)}<small>${lbEsc(rankOf(r.tot)[1])} · ${lbEsc(r.g.rounds|0)} kör${r.g.blitz?` · ⚡ ${lbEsc(r.g.blitz|0)}`:""}${r.g.surv?` · 🛡️ ${lbEsc(r.g.surv|0)}`:""}${r.na?` · 🏅 ${lbEsc(r.na)}`:""}</small></b><span>${lbEsc(r.g.pts|0)} pont</span></li>`).join("");
- gid("lbNote").textContent=LBERR?LBERR:!LBOK?"A ranglista töltődik…":NOWRITE?"Regisztráció nélkül csak nézni tudod a ranglistát. Regisztrálj egy névvel és jelszóval, és a pontjaid is felkerülnek.":!rows.length?"Még senki nem szerzett pontot ebben a játékban. Légy te az első!":"Pontozás: helyes válaszonként 10 pont, plusz a leghosszabb sorozatod kétszerese. ⚡ = legjobb villámkör, 🛡️ = legjobb túlélés. A kártyás és a „Hibásak újra” körök nem számítanak.";
+ gid("lb").innerHTML=rows.map(r=>`<li class="${r.id===UID?"me":""}" data-id="${lbEsc(r.id)}" tabindex="0" role="button"><b>${lbEsc(r.name)}<small>${lbEsc(rankOf(r.tot)[1])} · ${lbEsc(r.g.rounds|0)} kör${r.g.blitz?` · ⚡ ${lbEsc(r.g.blitz|0)}`:""}${r.g.surv?` · 🛡️ ${lbEsc(r.g.surv|0)}`:""}${r.na?` · 🏅 ${lbEsc(r.na)}`:""}</small></b><span>${lbEsc(r.g.pts|0)} pont</span></li>`).join("");
+ gid("lbNote").textContent=LBERR?LBERR:!LBOK?"A ranglista töltődik…":NOWRITE?"Regisztráció nélkül csak nézni tudod a ranglistát. Regisztrálj egy névvel és jelszóval, és a pontjaid is felkerülnek.":!rows.length?"Még senki nem szerzett pontot ebben a játékban. Légy te az első!":"Koppints egy névre, és megnézheted a jelvényeit és pontjait. Pontozás: helyes válaszonként 10 pont, plusz a leghosszabb sorozatod kétszerese. ⚡ = legjobb villámkör, 🛡️ = legjobb túlélés. A kártyás és a „Hibásak újra” körök nem számítanak.";
 }
 // --- Supabase: regisztráció, ranglista, közös csata ---
 const SB_URL="https://rnyixvtavklxodjyytft.supabase.co",SB_KEY="sb_publishable_B2VD2oaELProZ3JpdW5oOQ_xAMCN-JE";
@@ -325,8 +331,8 @@ function saveScore(ch,pts,pct,x){
   const g=JSON.parse(JSON.stringify(cur.g||{}));const o=g[ch]||{pts:0,rounds:0,best:0};
   g[ch]={...o,pts:(o.pts|0)+pts,rounds:(o.rounds|0)+1,best:Math.max(o.best|0,pct)};
   if(x)Object.keys(x).forEach(k=>g[ch][k]=Math.max(o[k]|0,x[k]));
-  const {error}=await SB.from("players").update({g,a:Object.keys(PROF.ach),updated_at:new Date().toISOString()}).eq("id",UID);if(error)throw error;
-  PL.set(UID,{...cur,g,a:Object.keys(PROF.ach)});return "ok";
+  const aa=[...new Set([...(Array.isArray(cur.a)?cur.a:[]),...Object.keys(PROF.ach)])];const {error}=await SB.from("players").update({g,a:aa,updated_at:new Date().toISOString()}).eq("id",UID);if(error)throw error;
+  PL.set(UID,{...cur,g,a:aa});return "ok";
  }).catch(()=>"err");
  wq=job;return job;
 }
@@ -344,6 +350,13 @@ function liveSub(){
  }).subscribe();
 }
 let PENDING="";
+function syncProf(row){
+ let own="";try{own=localStorage.getItem("jj_prof_owner")||""}catch(e){}
+ if(own&&own!==UID){PROF={c:0,pts:0,rounds:0,ach:{},played:{}}}
+ (Array.isArray(row.a)?row.a:[]).forEach(id=>{if(!PROF.ach[id])PROF.ach[id]=1});
+ const gs=Object.values(row.g||{});PROF.pts=Math.max(PROF.pts|0,gs.reduce((a,x)=>a+((x&&x.pts)|0),0));PROF.rounds=Math.max(PROF.rounds|0,gs.reduce((a,x)=>a+((x&&x.rounds)|0),0));
+ try{localStorage.setItem("jj_prof_owner",UID)}catch(e){}saveProf();renderWho();
+}
 async function initAuth(){
  if(!SB){LBERR="Az adatbázis még nincs beállítva.";renderLB();return}
  DB=SB;
@@ -352,7 +365,7 @@ async function initAuth(){
  if(UID){
   let {data:row}=await SB.from("players").select("*").eq("id",UID).maybeSingle();
   if(!row&&PENDING){const r=await SB.from("players").insert({id:UID,name:PENDING}).select().single();row=r.data}
-  if(row){NAME=row.name;PL.set(UID,row)}
+  if(row){NAME=row.name;PL.set(UID,row);syncProf(row)}
   else{await SB.auth.signOut();UID=null}
  }
  NOWRITE=!UID;renderWho();
@@ -389,6 +402,25 @@ async function doAuth(reg){
 function openRank(){["nameBox","setup","game","end","list","ach"].forEach(x=>gid(x).hidden=true);gid("rank").hidden=false;document.body.classList.remove("playing");window.scrollTo(0,0);renderLB()}
 ["rankBtn","rankBtn2","rankBtn3"].forEach(i=>gid(i).onclick=openRank);
 gid("rankBack").onclick=()=>{gid("rank").hidden=true;gid("setup").hidden=false;window.scrollTo(0,0)};
+// --- játékos profilja ---
+function openPlayer(id){
+ const d=PL.get(id);if(!d)return;
+ const gs=d.g||{},tot=Object.values(gs).reduce((a,x)=>a+((x&&x.pts)|0),0),rnd=Object.values(gs).reduce((a,x)=>a+((x&&x.rounds)|0),0);
+ const mine=id===UID,has=new Set(Array.isArray(d.a)?d.a:[]);
+ gid("plT").textContent=String(d.name||"Névtelen").slice(0,20)+(mine?" (te)":"");
+ gid("plR").textContent=rankOf(tot)[1];
+ gid("plS").innerHTML=`<div><b>${tot}</b><span>pont</span></div><div><b>${rnd}</b><span>kör</span></div><div><b>${(d.dmg|0).toLocaleString("hu-HU")}</b><span>⚔️ sebzés</span></div>`;
+ const ks=Object.keys(gs).filter(k=>ALL[k]&&gs[k]).sort((a,b)=>(gs[b].pts|0)-(gs[a].pts|0));
+ gid("plG").innerHTML=ks.length?ks.map(k=>{const x=gs[k];return `<li><b>${lbEsc(ALL[k].title)}</b><small>${x.pts|0} pont · ${x.rounds|0} kör · legjobb ${x.best|0}%${x.blitz?` · ⚡ ${x.blitz|0}`:""}${x.surv?` · 🛡️ ${x.surv|0}`:""}</small></li>`}).join(""):"<li>Még nem játszott pontozott kört.</li>";
+ const vis=ACH.filter(a=>has.has(a[0])),sec=HACH.filter(a=>has.has(a[0])&&(mine||PROF.ach[a[0]]));
+ gid("plAC").textContent=`Jelvények: ${vis.length} / ${ACH.length}`;
+ gid("plA").innerHTML=vis.map(([i,ic,nm,ds])=>`<div class="yes"><i>${ic}</i><b>${lbEsc(nm)}</b><span>${lbEsc(ds)}</span></div>`).join("")+sec.map(([i,ic,nm,ds])=>`<div class="yes secret"><i>${ic}</i><b>${lbEsc(nm)}</b><span>${lbEsc(ds)}</span></div>`).join("")||"<p style='color:var(--mute)'>Még nincs jelvénye.</p>";
+ gid("plModal").hidden=false;
+}
+gid("lb").onclick=e=>{const li=e.target.closest("li[data-id]");if(li)openPlayer(li.dataset.id)};
+gid("lb").onkeydown=e=>{if(e.key==="Enter"){const li=e.target.closest("li[data-id]");if(li)openPlayer(li.dataset.id)}};
+gid("plOk").onclick=()=>{gid("plModal").hidden=true};
+gid("plModal").onclick=e=>{if(e.target.id==="plModal")gid("plModal").hidden=true};
 // --- hibabejelentés és javítások ---
 let REPW=null;
 function openReport(w,qt,game){
