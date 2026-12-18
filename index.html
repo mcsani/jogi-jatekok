@@ -412,13 +412,13 @@ function openPlayer(id){
  gid("plS").innerHTML=`<div><b>${tot}</b><span>pont</span></div><div><b>${rnd}</b><span>kör</span></div><div><b>${(d.dmg|0).toLocaleString("hu-HU")}</b><span>⚔️ sebzés</span></div>`;
  const ks=Object.keys(gs).filter(k=>ALL[k]&&gs[k]).sort((a,b)=>(gs[b].pts|0)-(gs[a].pts|0));
  gid("plG").innerHTML=ks.length?ks.map(k=>{const x=gs[k];return `<li><b>${lbEsc(ALL[k].title)}</b><small>${x.pts|0} pont · ${x.rounds|0} kör · legjobb ${x.best|0}%${x.blitz?` · ⚡ ${x.blitz|0}`:""}${x.surv?` · 🛡️ ${x.surv|0}`:""}</small></li>`}).join(""):"<li>Még nem játszott pontozott kört.</li>";
- const vis=ACH.filter(a=>has.has(a[0])),sec=HACH.filter(a=>has.has(a[0])&&(mine||PROF.ach[a[0]]));
+ const vis=ACH.filter(a=>has.has(a[0])),sec=HACH.filter(a=>has.has(a[0]));
  gid("plAC").textContent=`Jelvények: ${vis.length} / ${ACH.length}`;
- gid("plA").innerHTML=vis.map(([i,ic,nm,ds])=>`<div class="yes"><i>${ic}</i><b>${lbEsc(nm)}</b><span>${lbEsc(ds)}</span></div>`).join("")+sec.map(([i,ic,nm,ds])=>`<div class="yes secret"><i>${ic}</i><b>${lbEsc(nm)}</b><span>${lbEsc(ds)}</span></div>`).join("")||"<p style='color:var(--mute)'>Még nincs jelvénye.</p>";
+ gid("plA").innerHTML=vis.map(([i,ic,nm,ds])=>`<div class="yes"><i>${ic}</i><b>${lbEsc(nm)}</b><span>${lbEsc(ds)}</span></div>`).join("")+sec.map(([i,ic,nm,ds])=>`<div class="yes secret"><i>${ic}</i><b>${lbEsc(nm)}</b><span>${mine||PROF.ach[i]?lbEsc(ds):"🤫 Titkos jelvény"}</span></div>`).join("")||"<p style='color:var(--mute)'>Még nincs jelvénye.</p>";
  gid("plModal").hidden=false;
 }
-gid("lb").onclick=e=>{const li=e.target.closest("li[data-id]");if(li)openPlayer(li.dataset.id)};
-gid("lb").onkeydown=e=>{if(e.key==="Enter"){const li=e.target.closest("li[data-id]");if(li)openPlayer(li.dataset.id)}};
+document.addEventListener("click",e=>{const li=e.target.closest&&e.target.closest(".lb li[data-id]");if(li)openPlayer(li.dataset.id)});
+document.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const li=e.target.closest&&e.target.closest(".lb li[data-id]");if(li)openPlayer(li.dataset.id)});
 gid("plOk").onclick=()=>{gid("plModal").hidden=true};
 gid("plModal").onclick=e=>{if(e.target.id==="plModal")gid("plModal").hidden=true};
 // --- hibabejelentés és javítások ---
@@ -483,7 +483,7 @@ function renderRaid(){
   :`<div class="boss"><div class="bi">🏆</div><h3>Róma a tiétek!</h3><em>Mind a ${BOSSES.length} császárt legyőztétek. Büszke vagyok rátok. – Csanád</em></div>`)+
   `<p class="small">Mindenki a saját csatáiban szerzett pontjaival sebzi a közös ellenfelet: 60 másodperc, kérdések a római jog összes fejezetéből, minden helyes válasz 10 sebzés, plusz a sorozatod kétszerese. Ha az ellenfél elesik, jön a következő.</p>`+
   `<div class="bosses">${BOSSES.map((x,i)=>`<span class="${i<b.i?"d":i===b.i?"c":""}">${x[1]} ${x[0]}</span>`).join("")}</div>`+
-  `<div class="lbl">Legnagyobb sebzők</div>`+(top.length?`<ol class="lb">${top.map(r=>`<li class="${r.id===UID?"me":""}"><b>${lbEsc(r.n)}</b><span>${lbEsc(r.dmg.toLocaleString("hu-HU"))} sebzés</span></li>`).join("")}</ol>`:`<p class="small">${!DB?"A közös csata most nem érhető el.":RDOK?"Még senki nem támadott. Légy te az első!":"Töltődik…"}</p>`);
+  `<div class="lbl">Legnagyobb sebzők</div>`+(top.length?`<ol class="lb">${top.map(r=>`<li class="${r.id===UID?"me":""}" data-id="${lbEsc(r.id)}" tabindex="0" role="button"><b>${lbEsc(r.n)}</b><span>${lbEsc(r.dmg.toLocaleString("hu-HU"))} sebzés</span></li>`).join("")}</ol>`:`<p class="small">${!DB?"A közös csata most nem érhető el.":RDOK?"Még senki nem támadott. Légy te az első!":"Töltődik…"}</p>`);
 }
 function saveRaid(d){
  const job=wq.then(async()=>{const {data:c,error:e1}=await SB.from("players").select("*").eq("id",UID).single();if(e1)throw e1;
