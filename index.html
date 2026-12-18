@@ -337,6 +337,7 @@ async function initAuth(){
   let {data:row}=await SB.from("players").select("*").eq("id",UID).maybeSingle();
   if(!row&&PENDING){const r=await SB.from("players").insert({id:UID,name:PENDING}).select().single();row=r.data}
   if(row){NAME=row.name;PL.set(UID,row)}
+  else{await SB.auth.signOut();UID=null}
  }
  NOWRITE=!UID;renderWho();
  if(UID||GUEST){gid("nameBox").hidden=true;if(["setup","game","end","list","rank","ach"].every(x=>gid(x).hidden))gid("setup").hidden=false}
@@ -350,14 +351,15 @@ async function doAuth(reg){
  if(pw.length<6){err.textContent="A jelszó legalább 6 karakter legyen.";return}
  const bs=[gid("inBtn"),gid("regBtn")];bs.forEach(b=>b.disabled=true);err.textContent=reg?"Regisztráció…":"Belépés…";
  try{
-  const email=await mailOf(n);
+  const email=await mailOf(n);PENDING=n;
   if(reg){
    if([...PL.values()].some(r=>String(r.name).toLowerCase()===n.toLowerCase())){err.textContent="Ez a név már foglalt, válassz másikat.";return}
    const {data,error}=await SB.auth.signUp({email,password:pw});
-   if(error){err.textContent=/already/i.test(error.message)?"Ez a név már foglalt, válassz másikat.":/rate|limit/i.test(error.message)?"Most túl sokan regisztráltak egyszerre, próbáld újra pár perc múlva.":"Nem sikerült a regisztráció: "+error.message;return}
-   if(!data.session){err.textContent="A regisztráció kész, de az e-mail megerősítés be van kapcsolva az adatbázisban. Szólj Csanádnak.";return}
-   const r=await SB.from("players").insert({id:data.user.id,name:n});
-   if(r.error){err.textContent=r.error.code==="23505"?"Ez a név már foglalt, válassz másikat.":"Nem sikerült menteni a nevet: "+r.error.message;PENDING=n;return}
+   if(error&&/already/i.test(error.message)){const li=await SB.auth.signInWithPassword({email,password:pw});if(li.error){err.textContent="Ez a név már foglalt, válassz másikat.";return}}
+   else if(error){err.textContent=/rate|limit/i.test(error.message)?"Most túl sokan regisztráltak egyszerre, próbáld újra pár perc múlva.":"Nem sikerült a regisztráció: "+error.message;return}
+   else if(!data.session){err.textContent="A regisztráció kész, de az e-mail megerősítés be van kapcsolva az adatbázisban. Szólj Csanádnak.";return}
+   else{const r=await SB.from("players").insert({id:data.user.id,name:n});
+   if(r.error){err.textContent=r.error.code==="23505"?"Ez a név már foglalt, válassz másikat.":"Nem sikerült menteni a nevet: "+r.error.message;return}}
   }else{
    const {error}=await SB.auth.signInWithPassword({email,password:pw});
    if(error){err.textContent="Hibás név vagy jelszó.";return}
